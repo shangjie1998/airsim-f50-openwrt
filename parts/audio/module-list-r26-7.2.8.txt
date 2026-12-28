@@ -1,0 +1,35 @@
+# F50（UMS9620 / MU300）7.2.8 档位语音链路 .ko 清单（r26 官方资产，非自编）。
+# 来源：kanoqwq/mifi-sip-audio-assets release audio-r26（mu300-audio-modules-7.2.8-aarch64）。
+# 与自编档（module-list.txt，6.18.60 / 7.3.1，25 件）分开列；本清单 30 件，vermagic=7.2.8。
+# 内含 mu300_dma_core.ko：外挂自提供 dmaengine 框架核心，补上内核 CONFIG_DMADEVICES=n 的缺口。
+# audio_reserve.ko 为自编内存预留，其余 29 个为 r26 官方产物。
+agdsp_access.ko
+audio_mem.ko
+audio_reserve.ko
+audio_sipc.ko
+audio-dsp-dump.ko
+audio-pipe.ko
+mcdt_hw_r2p0.ko
+mu300_dma_core.ko
+snd-compress.ko
+snd-hwdep.ko
+snd-pcm-dmaengine.ko
+snd-pcm.ko
+snd-soc-core.ko
+snd-soc-sprd-card.ko
+snd-soc-sprd-codec-ump9620-power-dev.ko
+snd-soc-sprd-codec-ump9620-power.ko
+snd-soc-sprd-codec-ump9620.ko
+snd-soc-sprd-dummy-codec.ko
+snd-soc-sprd-vbc-fe.ko
+snd-soc-sprd-vbc-v4.ko
+snd-timer.ko
+snd.ko
+soundcore.ko
+sprd_apipe.ko
+sprd_audcp_boot.ko
+sprd_audcp_dvfs.ko
+sprd-compr-2stage-dma.ko
+sprd-dma.ko
+sprd-dmaengine-pcm.ko
+sprd-platform-pcm-routing.ko

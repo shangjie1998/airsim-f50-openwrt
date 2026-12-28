@@ -13,7 +13,7 @@ API=https://api.github.com/repos/shangjie1998/airsim-f50-openwrt/releases/tags/$
 DIR=/tmp/airsim-audioopt
 MSG=$DIR/msg
 # 配件包里到底给了哪几套模块，以此为准；加新内核要同步 parts/audio/payload 与这里
-OPT_KERNELS=${AIRSIM_OPT_KERNELS:-"6.18.60 7.3.1"}
+OPT_KERNELS=${AIRSIM_OPT_KERNELS:-"6.18.60 7.3.1 7.2.8"}
 EXT=/mnt/mu300-disk/extra/airsim-audio
 
 mkdir -p "$DIR"
@@ -71,4 +71,5 @@ root=$(find "$DIR/pkg" -maxdepth 2 -name install.sh -exec dirname {} \; | head -
 ( cd "$root" && sh ./install.sh ) || die '安装脚本执行失败'
 
 echo "$TAG" > /etc/airsim-audio-opt 2>/dev/null || true
-say '装好了：25 个 .ko 已就位，重开机会由 prepare.local 加载'
+_nko=$(ls "$EXT/modules/$krel"/*.ko 2>/dev/null | wc -l | tr -d ' ')
+say "装好了：${_nko:-0} 个 .ko 已就位，重开机会由 prepare.local 加载"

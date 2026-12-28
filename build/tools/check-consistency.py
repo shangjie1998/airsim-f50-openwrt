@@ -60,17 +60,28 @@ else:
     if fle.group(1) != aopt:
         problems.append(f'配件包版本打架：AUDIO-OPT-VERSION={aopt}，但 rpcd FILE 指向 {fle.group(1)}')
 
-# 3c) 音频件数：设备侧 WANT_KO 必须等于 module-list.txt 里的 .ko 行数
-modlist = read('parts/audio/module-list.txt') or ''
-want = re.search(r'^WANT_KO=(\d+)', rpcd, re.M)
-if not modlist:
-    problems.append('parts/audio/module-list.txt 不存在')
-elif not want:
-    problems.append('rpcd/airsim-audio 里没找到 WANT_KO=NN')
-else:
-    real = sum(1 for ln in modlist.splitlines() if ln.strip() and not ln.strip().startswith('#') and ln.strip().endswith('.ko'))
-    if int(want.group(1)) != real:
-        problems.append(f'音频件数打架：rpcd WANT_KO={want.group(1)}，但 module-list.txt 有 {real} 个 .ko')
+# 3c) 音频件数：分两套档位核对。
+#   自编档（6.18.60 / 7.3.1）：rpcd WANT_KO_SELF 必须等于 module-list.txt 的 .ko 行数。
+#   r26 官方资产档（7.2.8）：rpcd WANT_KO_R26 必须等于 module-list-r26-7.2.8.txt 的 .ko 行数。
+def _count_ko(rel):
+    p = os.path.join(ROOT, rel)
+    if not os.path.exists(p):
+        return None
+    with open(p, encoding='utf-8') as f:
+        return sum(1 for ln in f if ln.strip() and not ln.strip().startswith('#') and ln.strip().endswith('.ko'))
+
+def _check_ko_list(label, list_rel, want_key):
+    real = _count_ko(list_rel)
+    want = re.search(rf'^{want_key}=(\d+)', rpcd, re.M)
+    if real is None:
+        problems.append(f'{list_rel} 不存在')
+    elif not want:
+        problems.append(f'rpcd/airsim-audio 里没找到 {want_key}=NN')
+    elif int(want.group(1)) != real:
+        problems.append(f'音频件数打架（{label}）：rpcd {want_key}={want.group(1)}，但 {list_rel} 有 {real} 个 .ko')
+
+_check_ko_list('自编档', 'parts/audio/module-list.txt', 'WANT_KO_SELF')
+_check_ko_list('r26-7.2.8 档', 'parts/audio/module-list-r26-7.2.8.txt', 'WANT_KO_R26')
 
 # 4) 内核口径单一来源必须在
 if not os.path.exists(os.path.join(ROOT, 'docs', '内核矩阵.md')):

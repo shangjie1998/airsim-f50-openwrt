@@ -14,13 +14,22 @@
 
 TAG=audio-opt-v1.0.5
 FILE=airsim-f50-audio-opt-1.0.5-k6.18.60+7.3.1.tar.gz
-OPT_KERNELS="6.18.60 7.3.1"
+OPT_KERNELS="6.18.60 7.3.1 7.2.8"
 EXT=/mnt/mu300-disk/extra/airsim-audio
 DIR=/tmp/airsim-audioopt
 RUN=/usr/libexec/airsim-audioopt-install
 BOOT=/mnt/mu300-disk/boot
 PKGDIR=/mnt/mu300-disk/pkg
-WANT_KO=25
+# 件数按档位分两套：自编档（6.18.60 / 7.3.1）25 件；r26 官方资产档（7.2.8）30 件。
+WANT_KO_SELF=25
+WANT_KO_R26=30
+R26_KERNELS="7.2.8"
+want_ko_for() {
+	case "$1" in
+		7.2.8) echo "$WANT_KO_R26" ;;
+		*) echo "$WANT_KO_SELF" ;;
+	esac
+}
 # AGDSP 主固件：专有未授权镜像，配件包不带，需自备后落到这里（与 mu300-audio-dsp 的 $FW 一致）。
 FW=/lib/firmware/agdsp.bin
 # DSP 通话场景参数 blob（四个）：Unisoc 专有参数，自备落到 /lib/firmware/。
@@ -177,6 +186,7 @@ aud_probe() {
 	match_status=$(inspect_dir "$kver" 2>/dev/null || true)
 	cfg_fp=$(cfg_hash)
 	n=$(ko_count "$kver")
+	want=$(want_ko_for "$kver")
 	# 已装版本以扩展目录里的实时文件为准：安装器每次装完都会写它。
 	# /tmp/airsim-audio-status 是开机脚本留下的快照，装完新包不刷新，拿它当首选会一直报旧版本。
 	optver=$(cat "$EXT/audio-opt-version" 2>/dev/null || true)
@@ -185,7 +195,7 @@ aud_probe() {
 	case " $OPT_KERNELS " in *" $kver "*) in_opt=1 ;; esac
 
 	# 两种内核要分开判：
-	#   配件包内核（6.18.60 / 7.3.1）—— 按清单件数判，25 件齐了才算装好；
+	#   配件包内核（6.18.60 / 7.3.1 / 7.2.8）—— 按各档清单件数判（自编 25、r26 30），齐了才算装好；
 	#   厂商内核（比如 5.4.254）—— 人家镜像自带整套驱动，名字和件数跟清单对不上，
 	#   件数一判就误报「缺 1 个」。这时候只信内核自己的口径：audio_reserve 的 missing 参数。
 	vendor=0
@@ -194,7 +204,7 @@ aud_probe() {
 	[ "$vendor" = 1 ] && missing=$(cat /sys/module/audio_reserve/parameters/missing 2>/dev/null | tr -d ' \n')
 	ok=0
 	if [ "$in_opt" = 1 ]; then
-		[ -n "$md" ] && [ "$n" -ge "$WANT_KO" ] && ok=1
+		[ -n "$md" ] && [ "$n" -ge "$want" ] && ok=1
 	else
 		case "$missing" in
 			''|*[!0-9]*) ok=0 ;;
@@ -243,14 +253,14 @@ aud_probe() {
 	json_add_string config_sha256 "$cfg_fp"
 	json_add_boolean ext_present "$([ -d "$EXT" ] && echo 1 || echo 0)"
 	json_add_int ko_count "$n"
-	json_add_int want_ko "$([ "$vendor" = 1 ] && echo 0 || echo "$WANT_KO")"
+	json_add_int want_ko "$([ "$vendor" = 1 ] && echo 0 || echo "$want")"
 	json_add_boolean modules_ok "$ok"
 	json_add_boolean tools_ok "$([ -z "$tools_missing" ] && echo 1 || echo 0)"
 	json_add_string tools_missing "${tools_missing# }"
 	json_add_boolean links_ok "$([ -z "$links_missing" ] && echo 1 || echo 0)"
 	json_add_boolean amixer_ok "$amixer_ok"
 	json_add_boolean ready "$ready"
-	json_add_int ko_missing "$([ "$ok" = 1 ] && echo 0 || echo $((WANT_KO > n ? WANT_KO - n : 0)))"
+	json_add_int ko_missing "$([ "$ok" = 1 ] && echo 0 || echo $((want > n ? want - n : 0)))"
 	json_add_string opt_version "$optver"
 	json_add_boolean dsp_present "$([ -x "$EXT/bin/mu300-audio-dsp" ] && echo 1 || echo 0)"
 	json_add_boolean fw_present "$([ -f "$FW" ] && echo 1 || echo 0)"
