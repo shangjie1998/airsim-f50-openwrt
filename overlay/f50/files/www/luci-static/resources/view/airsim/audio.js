@@ -16,10 +16,14 @@ var scRun = rpc.declare({ object: 'airsim-audio', method: 'selfcheck_run', expec
 var scFix = rpc.declare({ object: 'airsim-audio', method: 'selfcheck_fix', expect: {}, reject: true, nobatch: true });
 var kbList = rpc.declare({ object: 'airsim-audio', method: 'kernel_bundles', expect: {}, reject: true });
 
-var KERNEL_CHOICES = ['5.4', '6.18', '7.3'];
+var KERNEL_CHOICES = ['5.4', '6.18', '7.2', '7.3'];
 
-/* AGDSP 主固件：专有未授权镜像，配件包/主包/公开仓都不内置，只能从上游作者 release 自备。 */
-var FW_URL = 'https://github.com/dikeckaan/mu300-audio-firmware/releases/download/v1.0/agdsp.bin';
+/* AGDSP 主固件：Unisoc/ZTE 专有，不进本项目公开仓和公开 Release。
+ * 现存可下载来源是 kanoqwq/mifi-sip-audio-assets 的 audio-r26（2026-12-31 下载核验
+ * SHA 与最早 dikeckaan/mu300-audio-firmware v1.0 同一文件；dikeckaan 固件仓现已 404）。
+ * 也可从同版本 r26 底包 /lib/firmware/agdsp.bin 或按 SHA 留存的私有副本恢复。 */
+var FW_URL = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r26/agdsp.bin';
+var FW_SHA = '378ceea78dbf013e10625e71efd6fab487d727e371884ae8daf078da2828b937';
 var FW_PATH = '/lib/firmware/agdsp.bin';
 
 function card(title, body, wide) {
@@ -130,7 +134,7 @@ function optCard(lc) {
    E('h3', {}, '音频配件包'),
    E('div', { 'class': 'as-head-meta' }, [lc.ver, lc.btn])
   ]),
-  E('p', { 'class': 'as-copy' }, '5.4.254 是厂商内核，语音模块内核自带，这一块不用装；6.18 / 7.3 要装按内核编的这一套。'),
+  E('p', { 'class': 'as-copy' }, '5.4.254 是厂商内核，语音模块自带，这一块不用装；6.18.60 / 7.2.8 / 7.3.1 要装按内核编的这一套，其中 7.2.8 是 r26 官方资产 30 件档，已真机双向通话验证。'),
   lc.mini,
   E('div', { 'class': 'as-row' }, [E('dt', {}, '状态'), E('dd', {}, [chip])]),
   E('div', { 'class': 'as-row' }, [E('dt', {}, '本机内核'), rowKernel]),
@@ -266,6 +270,15 @@ function kernelCard() {
   var rv = (rel.value || '').trim() || 'v2026.11.02.1';
   /* 这个系列本地有没有包，决定给「切换命令」还是「下载命令」 */
   var has = allBundles.some(function(b) { return (b.kver || '').indexOf(pick + '.') === 0; });
+  if (!has && pick === '7.2') {
+   cmd.textContent = '（7.2.8 r26 线不套用通用内核包下载模板；请使用 r26 整包或本项目 Release 资产）';
+   dlBox.textContent = '';
+   dlBox.style.display = 'none';
+   cmd.classList.remove('is-bad');
+   cmd.style.color = '';
+   warn.textContent = '7.2.8 来自 kanoqwq r26 线（mu300-linux 7.2.8 内核 + mifi-sip-audio-assets 的 audio-r26 模块）。把对应整包/内核包放到 /mnt/mu300-disk/pkg 后回这页刷新，下拉出现 7.2.8 包再复制切换命令。';
+   return;
+  }
   if (!has) {
    cmd.textContent = '（这台机器上没有 ' + pick + ' 系列的内核包，先下包）';
    dlBox.textContent = 'curl -L -o /mnt/mu300-disk/pkg/mu300-kernel-' + pick + '.tar.gz https://github.com/dikeckaan/mu300-linux/releases/download/' + rv + '/mu300-kernel-' + pick + '.tar.gz';
@@ -319,7 +332,7 @@ function kernelCard() {
  }, 0);
 
  return card('切换内核', [
-  E('p', { 'class': 'as-copy' }, '主包不绑内核，内核是独立一档装进 boot 分区的。现在支持三档：5.4（厂商默认）、6.18、7.3。切完必须重启才生效。'),
+  E('p', { 'class': 'as-copy' }, '主包不绑内核，内核是独立一档装进 boot 分区的。音频配件按四档区分：5.4（厂商默认，自带）、6.18、7.2（7.2.8 r26）、7.3。这里只生成命令，能不能切以设备上 mu300-update 实际支持的档位为准，切完必须重启。'),
   E('div', { 'class': 'as-row' }, [E('dt', {}, '当前内核'), kernRow]),
   E('div', { 'class': 'as-row' }, [E('dt', {}, 'boot 记录'), instRow]),
   E('div', { 'class': 'as-field-label' }, '目标内核'),
@@ -340,6 +353,7 @@ function kernelCard() {
 function fwCard() {
  var statusEl = E('p', { 'class': 'as-caption' }, '正在读取本机固件状态……');
  var urlBox = E('p', { 'class': 'as-technical' }, FW_URL);
+ var shaBox = E('p', { 'class': 'as-technical' }, FW_SHA);
  var pathBox = E('p', { 'class': 'as-technical' }, FW_PATH);
  var feed = E('p', { 'class': 'as-caption', 'role': 'status', 'aria-live': 'polite' }, '');
 
@@ -353,7 +367,8 @@ function fwCard() {
   }
  }
 
- var copyUrlBtn = E('button', { 'type': 'button', 'class': 'as-button', 'click': function() { copyText(FW_URL, '下载链接已复制，去浏览器或 SSH 里粘。'); } }, '复制下载链接');
+ var copyUrlBtn = E('button', { 'type': 'button', 'class': 'as-button', 'click': function() { copyText(FW_URL, '固件下载链接已复制，去浏览器或 SSH 里粘。'); } }, '复制下载链接');
+ var copyShaBtn = E('button', { 'type': 'button', 'class': 'as-button', 'click': function() { copyText(FW_SHA, 'SHA-256 已复制，固件落位后可核对。'); } }, '复制 SHA-256');
  var copyPathBtn = E('button', { 'type': 'button', 'class': 'as-button', 'click': function() { copyText(FW_PATH, '落地路径已复制。'); } }, '复制落地路径');
 
  setTimeout(function() {
@@ -372,13 +387,15 @@ function fwCard() {
  return card('AGDSP 主固件（语音 DSP）', [
   E('p', { 'class': 'as-copy' }, '这是语音 DSP 跑起来必需的专有固件，文件名叫 agdsp.bin。'),
   statusEl,
-  E('div', { 'class': 'as-field-label' }, '从哪里获取（上游作者仓库 v1.0 release）'),
+  E('div', { 'class': 'as-field-label' }, '下载来源（kanoqwq audio-r26；与最早 dikeckaan v1.0 同一文件，原固件仓已 404）'),
   urlBox,
+  E('div', { 'class': 'as-field-label' }, 'SHA-256（落位后核对）'),
+  shaBox,
   E('div', { 'class': 'as-field-label' }, '放到设备哪个目录'),
   pathBox,
-  E('div', { 'class': 'as-buttons' }, [copyUrlBtn, copyPathBtn]),
+  E('div', { 'class': 'as-buttons' }, [copyUrlBtn, copyShaBtn, copyPathBtn]),
   feed,
-  E('p', { 'class': 'as-caption' }, '为什么咱不带：它是 Unisoc/展锐专有镜像，上游作者只做了搬运、没有给出再分发许可，所以配件包、主包和公开仓库都不内置这份文件，只能你自己从上面链接取。'),
+  E('p', { 'class': 'as-caption' }, '怎么恢复：它是 Unisoc/展锐（ZTE 同 SoC）专有镜像，上游许可明确不随源码和 Release 再分发，本项目公开配件包不内置；上面是上游作者公开的搬运地址（SHA 已核验一致），也可从同版本 r26 系统镜像的 /lib/firmware/agdsp.bin 提取，或用按 SHA 留存的私有副本恢复。'),
   E('p', { 'class': 'as-caption' }, '缺了它会怎样：驱动和声卡能起，但 DSP 不上电，双向通话无声。落位后由 mu300-audio-dsp 校验大小、AUDCP 头和 SHA-256，已有固件不覆盖。')
  ], true);
 }
@@ -389,17 +406,25 @@ var PROFILE_NAMES = ['audio_structure', 'dsp_vbc', 'cvs', 'dsp_smartamp'];
 function profilesCard() {
  var statusEl = E('p', { 'class': 'as-caption' }, '正在读取本机参数状态……');
  var listBox = E('p', { 'class': 'as-technical' }, PROFILE_NAMES.join(' · '));
+ var noteBox = E('p', { 'class': 'as-caption' }, '旧自编档（5.4 / 6.18）缺这四个时可走 legacy_pcm 直连兜底；7.2.8 r26 档请尽量补齐，详见下方说明。');
 
  setTimeout(function() {
   audProbe().then(function(r) {
    var info = r && r[0] ? r[0] : (r || {});
+   var isR26 = /^7\.2\./.test(info.kernel || '');
    if (info.profiles_present === true) {
     statusEl.className = 'as-caption as-mini-green';
     statusEl.textContent = '本机已有四个 profile 参数（/lib/firmware/）。';
+   } else if (isR26) {
+    statusEl.className = 'as-caption as-mini-red';
+    statusEl.textContent = '本机缺：' + (info.profiles_missing || '部分 profile 参数') + '；7.2.8 r26 的通话场景编排依赖这些参数，建议从 r26 底包补齐。';
    } else {
     statusEl.className = 'as-caption as-mini-red';
-    statusEl.textContent = '本机缺：' + (info.profiles_missing || '部分 profile 参数') + '；不影响先打通电话。';
+    statusEl.textContent = '本机缺：' + (info.profiles_missing || '部分 profile 参数') + '；旧档可先走直连兜底。';
    }
+   noteBox.textContent = isR26
+    ? '7.2.8（r26）真机双向通话是在四个 profile 齐全、由 mu300-voice audio start dsp 完成路由、内部时钟和 DAC 解静音编排下验证通过的；这一档不按“缺 profile 也能兜底”承诺，缺参数时通话场景可能建不完整。'
+    : '5.4 / 6.18 旧自编档缺这四个时可走 legacy_pcm 直连兜底，不挡先打通；装上后 DSP 才按通话场景套用路由、增益、降噪回声消除和智能功放参数，6.18.60 已实测装入后双向有声。';
   }).catch(function() { statusEl.textContent = '本机参数状态读不到（主包较旧）。'; });
  }, 0);
 
@@ -408,18 +433,18 @@ function profilesCard() {
   statusEl,
   E('div', { 'class': 'as-field-label' }, '文件名（落在 /lib/firmware/）'),
   listBox,
-  E('p', { 'class': 'as-caption' }, '没有这四个也能正常打电话：缺省时通话走 legacy_pcm 直连兜底通路，不挡打通；装上后 DSP 才按通话场景套用路由、增益、降噪回声消除和智能功放参数。6.18.60 已实测装入后正常通话、双向有声。'),
-  E('p', { 'class': 'as-caption' }, '为什么咱不带：这些是 Unisoc/展锐专有参数，未提供再分发许可，配件包、主包和公开仓库都不内置，需自备（从同 SoC Android 的 audio_params XML 编译）。')
+  noteBox,
+  E('p', { 'class': 'as-caption' }, '来源与恢复：这些是 Unisoc/展锐（ZTE 同 SoC）专有参数，上游许可明确不随源码和 Release 再分发，公开配件包不内置。可从同版本 r26 系统镜像的 /lib/firmware 提取，或用私有备份恢复，也可从同 SoC Android 的 audio_params XML 自行编译。')
  ], true);
 }
 
 /* ---------------- 说明与自备项（不阻塞直连通话） ---------------- */
 function knownIssuesCard() {
  return card('说明与自备项', [
-  E('p', { 'class': 'as-copy' }, '下面几条不挡 legacy_pcm 直连通话，先记下。'),
+  E('p', { 'class': 'as-copy' }, '下面是自备项与不同内核档的差异，先记下。'),
   E('ul', { 'class': 'as-instructions' }, [
-   E('li', {}, 'AGDSP 主固件 agdsp.bin 属专有镜像，配件包不随包分发，需按上方「AGDSP 主固件」提示自备；固件不到位时 DSP 不上电、通话无声。'),
-   E('li', {}, 'DSP profiles 四个参数 blob 已自备装入并实测通话通过；缺省仍可走直连兜底打通电话，详见上方「DSP 通话参数」卡片。')
+   E('li', {}, 'AGDSP 主固件 agdsp.bin 属 Unisoc/ZTE 专有镜像，不随本项目公开配件包分发；可按上方卡片的上游 audio-r26 地址（SHA 已核验）或从 r26 底包、私有备份恢复。固件不到位时 DSP 不上电、通话无声。'),
+   E('li', {}, 'DSP profiles 四个参数：5.4 / 6.18 旧档缺省时可走 legacy_pcm 直连兜底；7.2.8 r26 真机通话是在 profile 齐全并由 mu300-voice 完成场景编排下验证通过的，不按缺省兜底承诺，详见上方「DSP 通话参数」卡片。')
   ])
  ], true);
 }

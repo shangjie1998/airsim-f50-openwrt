@@ -1,5 +1,5 @@
 #!/bin/sh
-# AirSIM for F50 —— 6.18 音频模块可选件（audio-opt）安装器
+# AirSIM for F50 —— 音频模块可选件（audio-opt）安装器，覆盖 6.18.60 / 7.2.8 / 7.3.1
 #
 # 固定 tag 拉包（跟主包版本解耦），全程：
 #   api.github.com 取附件地址 → 下整包 + .sha256 → 本地核哈希 → 解包 → 跑包内 install.sh
@@ -7,8 +7,8 @@
 # 为什么走 api.github.com：这台设备上 github.com 不可达（curl 000 超时），
 # api.github.com 通，附件 API 配 Accept: application/octet-stream 能直接下二进制。
 set -eu
-TAG=${AIRSIM_OPT_TAG:-audio-opt-v1.0.5}
-FILE=${AIRSIM_OPT_FILE:-airsim-f50-audio-opt-1.0.5-k6.18.60+7.3.1.tar.gz}
+TAG=${AIRSIM_OPT_TAG:-audio-opt-v1.1.0}
+FILE=${AIRSIM_OPT_FILE:-airsim-f50-audio-opt-1.1.0-k6.18.60+7.2.8+7.3.1.tar.gz}
 API=https://api.github.com/repos/shangjie1998/airsim-f50-openwrt/releases/tags/$TAG
 DIR=/tmp/airsim-audioopt
 MSG=$DIR/msg
@@ -54,7 +54,7 @@ idx2=$(grep -nx "$FILE.sha256" "$names" | head -1 | cut -d: -f1)
 [ -n "$idx2" ] || die "这个 Release 里没有 $FILE.sha256"
 surl=$(sed -n "${idx2}p" "$urls")
 
-say '正在下载安装包（约 1MB）'
+say '正在下载安装包（含三套内核模块，约 9MB）'
 curl -sfL -H 'Accept: application/octet-stream' -A 'AirSIM-F50-audioopt' -o "$DIR/$FILE" "$aurl" || die '下载失败'
 curl -sfL -H 'Accept: application/octet-stream' -A 'AirSIM-F50-audioopt' -o "$DIR/$FILE.sha256" "$surl" || die '下载校验和失败'
 

@@ -12,9 +12,9 @@
 
 . /usr/share/libubox/jshn.sh
 
-TAG=audio-opt-v1.0.5
-FILE=airsim-f50-audio-opt-1.0.5-k6.18.60+7.3.1.tar.gz
-OPT_KERNELS="6.18.60 7.3.1 7.2.8"
+TAG=audio-opt-v1.1.0
+FILE=airsim-f50-audio-opt-1.1.0-k6.18.60+7.2.8+7.3.1.tar.gz
+OPT_KERNELS="6.18.60 7.2.8 7.3.1"
 EXT=/mnt/mu300-disk/extra/airsim-audio
 DIR=/tmp/airsim-audioopt
 RUN=/usr/libexec/airsim-audioopt-install
@@ -33,7 +33,8 @@ want_ko_for() {
 # AGDSP 主固件：专有未授权镜像，配件包不带，需自备后落到这里（与 mu300-audio-dsp 的 $FW 一致）。
 FW=/lib/firmware/agdsp.bin
 # DSP 通话场景参数 blob（四个）：Unisoc 专有参数，自备落到 /lib/firmware/。
-# 缺这四个也能打电话——走 legacy_pcm 直连兜底通路；装上后 DSP 才按通话场景套路由/增益/降噪功放参数。
+# 旧自编档（5.4/6.18）缺 profile 时可走 legacy_pcm 直连兜底；7.2.8 r26 档真机通话是在
+# profile 齐全、由 mu300-voice audio start dsp 完成场景编排下验证的，不对它承诺缺省兜底。
 PROFILES="audio_structure dsp_vbc cvs dsp_smartamp"
 
 # 校验持久数据分区真挂上且可写，再自建音频扩展目录。
@@ -333,8 +334,13 @@ aud_install() {
 	mkdir -p "$DIR"
 	echo download > "$DIR/state"
 	echo '正在下载安装包' > "$DIR/msg"
+	# 若页面刚跑过“检查更新”，优先装缓存里的最新 tag/资产；没有缓存就回退本脚本钉的默认版。
+	# 不调 opt_override 的话 $OPT_NEW_* 恒空，检查到新版也不会被安装器用上。
+	opt_override audio-opt
+	_use_tag=${OPT_NEW_TAG:-$TAG}
+	_use_file=${OPT_NEW_FILE:-$FILE}
 	(
-		AIRSIM_OPT_TAG=$OPT_LATEST_TAG AIRSIM_OPT_FILE=$OPT_LATEST_FILE \
+		AIRSIM_OPT_TAG=$_use_tag AIRSIM_OPT_FILE=$_use_file \
 			sh "$RUN" > "$DIR/log" 2>&1 && echo idle > "$DIR/state" || echo failed > "$DIR/state"
 	) &
 
@@ -365,7 +371,7 @@ kernel_bundles() {
 	json_add_string installed "$(cat "$BOOT/installed.kernel" 2>/dev/null)"
 	json_add_string installed_tag "$(cat "$BOOT/installed.tag" 2>/dev/null)"
 	json_add_array choices
-	for k in 5.4 6.18 7.3; do json_add_string "" "$k"; done
+	for k in 5.4 6.18 7.2 7.3; do json_add_string "" "$k"; done
 	json_close_array
 	json_add_array bundles
 	# 除了 pkg 目录，也扫上游归档目录 —— 刷机之后老包常被挪到那儿，
