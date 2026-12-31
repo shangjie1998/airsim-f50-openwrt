@@ -9,7 +9,7 @@
   主包
     - rpcd/airsim-audio 的 TAG / FILE 版本 == parts/audio/AUDIO-OPT-VERSION
     - audio.js 里得有 ready 判断（防退回只认 installed 的旧版）；音频判定已收口到音频页，维护页不再渲染音频卡
-    - airsim-audioopt-install 的下载提示是 1MB 档（防退回 420KB 旧文案）
+    - airsim-audioopt-install 的 TAG/FILE 默认版本 == AUDIO-OPT-VERSION（防打进旧安装器；下载体积随模块套数变化，不写死 MB 文案）
   配件包
     - VERSION == parts/audio/AUDIO-OPT-VERSION
     - opt/install.sh 的 TOOLS_TAG 版本 == AUDIO-OPT-VERSION
@@ -92,10 +92,19 @@ def check_main(tf, names):
     wrapper = read_member(tf, 'usr/libexec/airsim-audioopt-install')
     if wrapper is None:
         problems.append('主包里没有 airsim-audioopt-install')
-    elif '约 1MB' not in wrapper:
-        problems.append('airsim-audioopt-install 还是旧文案（没有「约 1MB」），可能没重打')
     else:
-        checked.append('安装器提示为 1MB 档')
+        wtag = re.search(r'AIRSIM_OPT_TAG:-audio-opt-v(\d+\.\d+\.\d+)', wrapper)
+        wfile = re.search(r'AIRSIM_OPT_FILE:-airsim-f50-audio-opt-(\d+\.\d+\.\d+)-', wrapper)
+        if not wtag or wtag.group(1) != AUDIO_VER:
+            problems.append(
+                f'airsim-audioopt-install TAG 不是 {AUDIO_VER}'
+                f'（实得 {wtag.group(1) if wtag else "无"}），可能没重打')
+        elif not wfile or wfile.group(1) != AUDIO_VER:
+            problems.append(
+                f'airsim-audioopt-install FILE 版本不是 {AUDIO_VER}'
+                f'（实得 {wfile.group(1) if wfile else "无"}），可能没重打')
+        else:
+            checked.append(f'安装器 TAG/FILE = {AUDIO_VER}')
 
     # 白名单：usr/libexec 下只许这些脚本进包。
     # 起因是 airsim-audioopt-selftest 那种自测脚本一度放在 overlay 里，
