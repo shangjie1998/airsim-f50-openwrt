@@ -1,0 +1,18 @@
+diff --git a/AirSIM/module/module-agent/push.go b/AirSIM/module/module-agent/push.go
+--- a/AirSIM/module/module-agent/push.go
++++ b/AirSIM/module/module-agent/push.go
+@@ -815,7 +815,13 @@
+ 	}
+ 	request.Header.Set("Content-Type", "application/json")
+ 	request.Header.Set("User-Agent", "AirSIM-QDC507/"+agentVersion)
+-	response, err := client.Do(request)
++	// Relay 请求携带设备凭据，不能被 3xx 引导到其他主机；浅拷贝 client，
++	// 共享 Transport 与超时，且不修改调用方复用的 client 重定向策略。
++	guardedClient := *client
++	guardedClient.CheckRedirect = func(*http.Request, []*http.Request) error {
++		return http.ErrUseLastResponse
++	}
++	response, err := guardedClient.Do(request)
+ 	if err != nil {
+ 		return err
+ 	}
